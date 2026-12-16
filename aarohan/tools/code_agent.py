@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
@@ -34,6 +35,8 @@ SKIP_DIRS = {
 }
 
 PROTECTED_WRITE_NAMES = {".env", ".env.local", ".env.production", "id_rsa", "id_ed25519"}
+
+PENDING_PROPOSALS: Dict[str, Dict[str, Any]] = {}
 
 BLOCKED_COMMAND_PATTERNS = [
     r"\brm\s+-rf\b",
@@ -207,6 +210,79 @@ class WorkspaceToolbox:
             "bytes": len(content.encode("utf-8")),
         }
 
+    def stage_edit(self, path: str, target: str, replacement: str) -> Dict[str, Any]:
+        """Validate an edit and return a diff proposal without writing to disk yet."""
+        if self.read_only:
+            return {"ok": False, "error": "Blocked: Code Agent is in Read-Only mode."}
+        fpath = self._resolve_safe(path)
+        if fpath.name in PROTECTED_WRITE_NAMES or ".git" in fpath.parts:
+            return {"ok": False, "error": f"Protected file cannot be modified: {path}"}
+        if not fpath.is_file():
+            return {"ok": False, "error": f"File not found: {path}"}
+        if not target:
+            return {"ok": False, "error": "Target text cannot be empty."}
+
+        original = fpath.read_text(encoding="utf-8")
+        count = original.count(target)
+        if count == 0:
+            return {"ok": False, "error": f"Target snippet not found in {path}."}
+        if count > 1:
+            return {"ok": False, "error": f"Target snippet matched {count} times in {path}; provide more context."}
+
+        updated = original.replace(target, replacement, 1)
+        rel = self._rel(fpath)
+        diff = "\n".join(
+            difflib.unified_diff(
+                original.splitlines(),
+                updated.splitlines(),
+                fromfile=f"a/{rel}",
+                tofile=f"b/{rel}",
+                n=2,
+                lineterm="",
+            )
+        )
+        proposal_id = uuid.uuid4().hex[:12]
+        PENDING_PROPOSALS[proposal_id] = {
+            "tool": "edit_file",
+            "path": rel,
+            "target": target,
+            "replacement": replacement,
+            "workspace_root": str(self.workspace_root),
+            "diff": diff[:4000],
+        }
+        return {"ok": True, "proposal_id": proposal_id, "path": rel, "diff": diff[:4000]}
+
+    def stage_write(self, path: str, content: str) -> Dict[str, Any]:
+        """Validate a file write and return a diff proposal without writing to disk yet."""
+        if self.read_only:
+            return {"ok": False, "error": "Blocked: Code Agent is in Read-Only mode."}
+        fpath = self._resolve_safe(path)
+        if fpath.name in PROTECTED_WRITE_NAMES or ".git" in fpath.parts:
+            return {"ok": False, "error": f"Protected file cannot be written: {path}"}
+
+        rel = self._rel(fpath)
+        old_lines = fpath.read_text(encoding="utf-8", errors="replace").splitlines() if fpath.is_file() else []
+        new_lines = content.splitlines()
+        diff = "\n".join(
+            difflib.unified_diff(
+                old_lines,
+                new_lines,
+                fromfile=f"a/{rel}" if old_lines else "/dev/null",
+                tofile=f"b/{rel}",
+                n=2,
+                lineterm="",
+            )
+        )
+        proposal_id = uuid.uuid4().hex[:12]
+        PENDING_PROPOSALS[proposal_id] = {
+            "tool": "write_file",
+            "path": rel,
+            "content": content,
+            "workspace_root": str(self.workspace_root),
+            "diff": diff[:4000],
+        }
+        return {"ok": True, "proposal_id": proposal_id, "path": rel, "diff": diff[:4000]}
+
     def run_command(self, command: str) -> Dict[str, Any]:
         if self.read_only:
             return {"ok": False, "error": "Blocked: Code Agent is in Read-Only mode."}
@@ -316,6 +392,27 @@ def _pick_coding_model(engine: OllamaInferenceEngine, requested_model: Optional[
     return installed[0] if installed else engine.model_name
 
 
+def apply_pending_proposal(proposal_id: str, workspace_root: Path) -> Dict[str, Any]:
+    """Apply a previously staged edit_file or write_file proposal."""
+    prop = PENDING_PROPOSALS.pop(proposal_id, None)
+    if not prop:
+        return {"ok": False, "error": "Proposal not found or already resolved."}
+    tb = WorkspaceToolbox(workspace_root=workspace_root, read_only=False)
+    if prop["tool"] == "edit_file":
+        return tb.edit_file(prop["path"], prop["target"], prop["replacement"])
+    if prop["tool"] == "write_file":
+        return tb.write_file(prop["path"], prop["content"])
+    return {"ok": False, "error": f"Unsupported proposal tool: {prop['tool']}"}
+
+
+def reject_pending_proposal(proposal_id: str) -> Dict[str, Any]:
+    """Discard a staged edit/write proposal without modifying disk."""
+    prop = PENDING_PROPOSALS.pop(proposal_id, None)
+    if not prop:
+        return {"ok": False, "error": "Proposal not found or already resolved."}
+    return {"ok": True, "path": prop["path"], "status": "rejected"}
+
+
 def stream_code_agent(
     prompt: str,
     workspace_root: Path,
@@ -323,6 +420,8 @@ def stream_code_agent(
     mode: str = "agent",
     max_steps: int = 6,
     model_name: Optional[str] = None,
+    require_approval: bool = False,
+    chat_history: Optional[List[Dict[str, str]]] = None,
 ) -> Iterator[Dict[str, Any]]:
     """Run an interactive Claude Code-style ReAct loop using local Ollama."""
     read_only = mode.lower() in {"readonly", "read-only", "plan"}
@@ -350,6 +449,12 @@ def stream_code_agent(
     }
 
     history: List[Dict[str, str]] = []
+    if chat_history:
+        for item in chat_history[-10:]:
+            role = item.get("role")
+            content = item.get("content")
+            if role in {"user", "assistant"} and content:
+                history.append({"role": role, "content": str(content)[:4000]})
     current_prompt = f"User Request: {prompt}\n\nDecide your first tool call or final_answer in JSON."
 
     for step in range(1, max_steps + 1):
@@ -412,16 +517,51 @@ def stream_code_agent(
                 end_line=int(args.get("end_line", 160)),
             )
         elif tool_name == "edit_file":
-            tool_out = toolbox.edit_file(
-                path=str(args.get("path", "")),
-                target=str(args.get("target", "")),
-                replacement=str(args.get("replacement", "")),
-            )
+            if require_approval:
+                staged = toolbox.stage_edit(
+                    path=str(args.get("path", "")),
+                    target=str(args.get("target", "")),
+                    replacement=str(args.get("replacement", "")),
+                )
+                if staged.get("ok"):
+                    yield {
+                        "type": "approval_required",
+                        "step": step,
+                        "proposal_id": staged["proposal_id"],
+                        "tool": "edit_file",
+                        "path": staged["path"],
+                        "diff": staged["diff"],
+                    }
+                    return
+                tool_out = staged
+            else:
+                tool_out = toolbox.edit_file(
+                    path=str(args.get("path", "")),
+                    target=str(args.get("target", "")),
+                    replacement=str(args.get("replacement", "")),
+                )
         elif tool_name == "write_file":
-            tool_out = toolbox.write_file(
-                path=str(args.get("path", "")),
-                content=str(args.get("content", "")),
-            )
+            if require_approval:
+                staged = toolbox.stage_write(
+                    path=str(args.get("path", "")),
+                    content=str(args.get("content", "")),
+                )
+                if staged.get("ok"):
+                    yield {
+                        "type": "approval_required",
+                        "step": step,
+                        "proposal_id": staged["proposal_id"],
+                        "tool": "write_file",
+                        "path": staged["path"],
+                        "diff": staged["diff"],
+                    }
+                    return
+                tool_out = staged
+            else:
+                tool_out = toolbox.write_file(
+                    path=str(args.get("path", "")),
+                    content=str(args.get("content", "")),
+                )
         elif tool_name == "run_command":
             tool_out = toolbox.run_command(command=str(args.get("command", "")))
         else:

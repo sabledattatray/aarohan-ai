@@ -2025,22 +2025,32 @@
                 <option value="agent">Agent (Read · Edit · Run)</option>
                 <option value="readonly">Read-Only (Inspect &amp; Plan)</option>
               </select>
+              <label class="flex items-center space-x-1.5 text-slate-300 cursor-pointer select-none" title="Preview unified diff and ask before modifying files">
+                <input type="checkbox" id="code-agent-require-approval" checked class="rounded border-[#404040] bg-[#121212] text-emerald-500 focus:ring-0">
+                <span>Approve edits</span>
+              </label>
               <span id="code-agent-model-badge"
                 class="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 font-mono text-[11px]">Ollama Local</span>
             </div>
             <div class="flex flex-wrap gap-1.5">
-              <button type="button" onclick="setCodeAgentPrompt('Explore the project structure and explain how chat routing works in aarohan/api.py')"
+              <button type="button" onclick="setCodeAgentPrompt('Explore the project structure and explain how chat routing works in @aarohan/api.py')"
                 class="px-2.5 py-1 rounded-lg bg-[#212121] hover:bg-[#2a2a2a] text-[11px] text-slate-300 border border-[#303030] transition">Explain routing</button>
               <button type="button" onclick="setCodeAgentPrompt('Run pytest tests/test_code_verifier.py and summarize the results')"
                 class="px-2.5 py-1 rounded-lg bg-[#212121] hover:bg-[#2a2a2a] text-[11px] text-slate-300 border border-[#303030] transition">Run verifier tests</button>
               <button type="button" onclick="setCodeAgentPrompt('Check git status and list all tools in aarohan/tools/')"
                 class="px-2.5 py-1 rounded-lg bg-[#212121] hover:bg-[#2a2a2a] text-[11px] text-slate-300 border border-[#303030] transition">Inspect tools</button>
+              <button type="button" onclick="clearCodeAgentSession()"
+                class="px-2.5 py-1 rounded-lg bg-[#212121] hover:bg-[#2a2a2a] text-[11px] text-rose-300 border border-[#303030] transition">Clear session</button>
             </div>
           </div>
 
-          <textarea id="code-agent-prompt" rows="3"
-            placeholder="Ask Aarohan Code Agent to inspect files, search code, fix bugs, write tests, or run pytest..."
-            class="w-full bg-[#121212] border border-[#303030] rounded-xl p-3 text-xs text-slate-100 placeholder-[#71717A] outline-none focus:border-emerald-500/60 transition"></textarea>
+          <div class="relative">
+            <textarea id="code-agent-prompt" rows="3" oninput="handleCodeAgentPromptInput()" onkeydown="handleCodeAgentPromptKeydown(event)"
+              placeholder="Ask Aarohan Code Agent to inspect files, type @ to attach a file, fix bugs, write tests, or run pytest..."
+              class="w-full bg-[#121212] border border-[#303030] rounded-xl p-3 text-xs text-slate-100 placeholder-[#71717A] outline-none focus:border-emerald-500/60 transition"></textarea>
+            <div id="code-agent-file-ac"
+              class="hidden absolute left-0 right-0 bottom-full mb-1 max-h-48 overflow-y-auto rounded-xl bg-[#1c1c1c] border border-[#353535] shadow-2xl z-30 p-1 text-xs"></div>
+          </div>
 
           <div class="flex items-center justify-between">
             <span id="code-agent-status" class="text-[11px] text-[#8e8e8e]">Ready · Workspace confined to project root</span>
@@ -3782,9 +3792,137 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
       return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
+    let codeAgentHistory = [];
+    let codeAgentFilesCache = null;
+
+    async function ensureCodeAgentFiles() {
+      if (codeAgentFilesCache) return codeAgentFilesCache;
+      try {
+        const res = await fetch('/api/code/files');
+        const data = await res.json();
+        if (data && Array.isArray(data.files)) {
+          codeAgentFilesCache = data.files;
+          return codeAgentFilesCache;
+        }
+      } catch {
+        // ignore
+      }
+      return [];
+    }
+
+    async function handleCodeAgentPromptInput() {
+      const el = document.getElementById('code-agent-prompt');
+      const ac = document.getElementById('code-agent-file-ac');
+      if (!el || !ac) return;
+      const beforeCursor = el.value.slice(0, el.selectionStart || el.value.length);
+      const match = beforeCursor.match(/@([^\s@]*)$/);
+      if (!match) {
+        ac.classList.add('hidden');
+        return;
+      }
+      const query = match[1].toLowerCase();
+      const files = await ensureCodeAgentFiles();
+      const filtered = files.filter(f => f.toLowerCase().includes(query)).slice(0, 12);
+      if (!filtered.length) {
+        ac.classList.add('hidden');
+        return;
+      }
+      ac.innerHTML = filtered.map(f =>
+        `<button type="button" onclick="insertCodeAgentFile('${_escapeHtmlCodeAgent(f)}')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#2a2a2a] font-mono text-[11px] text-slate-200 truncate">📄 ${_escapeHtmlCodeAgent(f)}</button>`
+      ).join('');
+      ac.classList.remove('hidden');
+    }
+
+    function handleCodeAgentPromptKeydown(e) {
+      const ac = document.getElementById('code-agent-file-ac');
+      if (e.key === 'Escape' && ac) {
+        ac.classList.add('hidden');
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        runCodeAgent();
+      }
+    }
+
+    function insertCodeAgentFile(filePath) {
+      const el = document.getElementById('code-agent-prompt');
+      const ac = document.getElementById('code-agent-file-ac');
+      if (!el) return;
+      const pos = el.selectionStart || el.value.length;
+      const before = el.value.slice(0, pos).replace(/@([^\s@]*)$/, `@${filePath} `);
+      const after = el.value.slice(pos);
+      el.value = before + after;
+      el.focus();
+      if (ac) ac.classList.add('hidden');
+    }
+
+    function clearCodeAgentSession() {
+      codeAgentHistory = [];
+      const traceEl = document.getElementById('code-agent-trace');
+      const answerCard = document.getElementById('code-agent-answer-card');
+      const statusEl = document.getElementById('code-agent-status');
+      if (traceEl) { traceEl.innerHTML = ''; traceEl.classList.add('hidden'); }
+      if (answerCard) answerCard.classList.add('hidden');
+      if (statusEl) statusEl.innerText = 'Session cleared · Workspace confined to project root';
+    }
+
+    function _renderDiffHtml(diffText) {
+      return String(diffText || '').split('\n').map(line => {
+        const esc = _escapeHtmlCodeAgent(line);
+        if (line.startsWith('+') && !line.startsWith('+++')) return `<span class="text-emerald-400">${esc}</span>`;
+        if (line.startsWith('-') && !line.startsWith('---')) return `<span class="text-rose-400">${esc}</span>`;
+        if (line.startsWith('@@')) return `<span class="text-cyan-400">${esc}</span>`;
+        return `<span class="text-slate-300">${esc}</span>`;
+      }).join('\n');
+    }
+
+    async function approveCodeProposal(proposalId) {
+      const card = document.getElementById(`proposal-${proposalId}`);
+      try {
+        const res = await fetch('/api/code/agent/apply', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ proposal_id: proposalId })
+        });
+        const data = await res.json();
+        if (card) {
+          const actions = card.querySelector('.proposal-actions');
+          if (actions) {
+            actions.innerHTML = data.ok
+              ? `<span class="text-emerald-400 font-semibold text-xs">✓ Applied to ${_escapeHtmlCodeAgent(data.path)}</span>`
+              : `<span class="text-rose-400 text-xs">Failed: ${_escapeHtmlCodeAgent(data.error || 'Unknown error')}</span>`;
+          }
+        }
+        if (data.ok) {
+          codeAgentHistory.push({ role: 'assistant', content: `Applied approved edit to ${data.path}.` });
+        }
+      } catch (e) {
+        alert('Failed to apply edit: ' + e.message);
+      }
+    }
+
+    async function rejectCodeProposal(proposalId) {
+      const card = document.getElementById(`proposal-${proposalId}`);
+      try {
+        await fetch('/api/code/agent/reject', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ proposal_id: proposalId })
+        });
+        if (card) {
+          const actions = card.querySelector('.proposal-actions');
+          if (actions) actions.innerHTML = `<span class="text-slate-400 text-xs">✕ Rejected (no changes written)</span>`;
+        }
+        codeAgentHistory.push({ role: 'assistant', content: 'User rejected the proposed edit.' });
+      } catch (e) {
+        alert('Failed to reject edit: ' + e.message);
+      }
+    }
+
     async function runCodeAgent() {
       const promptEl = document.getElementById('code-agent-prompt');
       const modeEl = document.getElementById('code-agent-mode');
+      const approvalEl = document.getElementById('code-agent-require-approval');
       const btn = document.getElementById('code-agent-run-btn');
       const statusEl = document.getElementById('code-agent-status');
       const traceEl = document.getElementById('code-agent-trace');
@@ -3792,14 +3930,21 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
       const answerEl = document.getElementById('code-agent-answer');
       const modifiedBadge = document.getElementById('code-agent-modified-badge');
       const modelBadge = document.getElementById('code-agent-model-badge');
+      const ac = document.getElementById('code-agent-file-ac');
+      if (ac) ac.classList.add('hidden');
 
       const prompt = (promptEl ? promptEl.value : '').trim();
       if (!prompt) return;
 
+      const turnId = Date.now();
       btn.disabled = true;
       btn.innerHTML = '<span>⏳</span> <span>Running...</span>';
-      traceEl.innerHTML = '';
       traceEl.classList.remove('hidden');
+      const turnHeader = document.createElement('div');
+      turnHeader.className = 'px-3 py-2 rounded-xl bg-[#1b1b1b] border border-[#2d2d2d] text-xs text-slate-200';
+      turnHeader.innerHTML = `<span class="text-emerald-400 font-semibold">You:</span> ${_escapeHtmlCodeAgent(prompt)}`;
+      traceEl.appendChild(turnHeader);
+
       answerCard.classList.add('hidden');
       answerEl.innerHTML = '';
       modifiedBadge.innerText = '';
@@ -3821,7 +3966,9 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
           body: JSON.stringify({
             prompt: prompt,
             mode: modeEl ? modeEl.value : 'agent',
-            max_steps: 6
+            max_steps: 6,
+            require_approval: approvalEl ? approvalEl.checked : false,
+            history: codeAgentHistory
           })
         });
 
@@ -3852,7 +3999,7 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
               const icon = toolIcons[ev.tool] || '🛠️';
               statusEl.innerText = `Step ${ev.step}: ${ev.tool}...`;
               const card = document.createElement('div');
-              card.id = `agent-step-${ev.step}`;
+              card.id = `agent-step-${turnId}-${ev.step}`;
               card.className = 'p-3 rounded-xl bg-[#141414] border border-[#262626] space-y-1.5 text-xs';
               card.innerHTML = `
                 <div class="flex items-center justify-between">
@@ -3864,7 +4011,7 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
               `;
               traceEl.appendChild(card);
             } else if (ev.type === 'tool_result') {
-              const card = document.getElementById(`agent-step-${ev.step}`);
+              const card = document.getElementById(`agent-step-${turnId}-${ev.step}`);
               if (card) {
                 const badge = card.querySelector('span.text-amber-400');
                 if (badge) {
@@ -3874,13 +4021,35 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
                 const pre = card.querySelector('.agent-step-out');
                 if (pre) {
                   let preview = '';
-                  if (ev.result && ev.result.diff) preview = ev.result.diff;
-                  else if (ev.result && ev.result.stdout !== undefined) preview = (ev.result.stdout || ev.result.stderr || '').slice(0, 1500);
+                  if (ev.result && ev.result.diff) {
+                    pre.innerHTML = _renderDiffHtml(ev.result.diff);
+                    pre.classList.remove('hidden');
+                    continue;
+                  }
+                  if (ev.result && ev.result.stdout !== undefined) preview = (ev.result.stdout || ev.result.stderr || '').slice(0, 1500);
                   else preview = JSON.stringify(ev.result, null, 2).slice(0, 1500);
                   pre.textContent = preview;
                   pre.classList.remove('hidden');
                 }
               }
+            } else if (ev.type === 'approval_required') {
+              statusEl.innerText = `Awaiting approval to modify ${ev.path}...`;
+              const propCard = document.createElement('div');
+              propCard.id = `proposal-${ev.proposal_id}`;
+              propCard.className = 'p-3 rounded-xl bg-[#1a1812] border border-amber-500/40 space-y-2 text-xs';
+              propCard.innerHTML = `
+                <div class="flex items-center justify-between">
+                  <span class="font-semibold text-amber-300">⚠️ Proposed ${_escapeHtmlCodeAgent(ev.tool)}: <code>${_escapeHtmlCodeAgent(ev.path)}</code></span>
+                  <div class="proposal-actions flex items-center space-x-2">
+                    <button type="button" onclick="approveCodeProposal('${_escapeHtmlCodeAgent(ev.proposal_id)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-medium">✓ Approve &amp; Apply</button>
+                    <button type="button" onclick="rejectCodeProposal('${_escapeHtmlCodeAgent(ev.proposal_id)}')" class="px-2.5 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white text-[11px] font-medium">✕ Reject</button>
+                  </div>
+                </div>
+                <pre class="p-2 rounded-lg bg-black text-[11px] font-mono overflow-x-auto max-h-60 whitespace-pre-wrap">${_renderDiffHtml(ev.diff)}</pre>
+              `;
+              traceEl.appendChild(propCard);
+              codeAgentHistory.push({ role: 'user', content: prompt });
+              codeAgentHistory.push({ role: 'assistant', content: `Proposed ${ev.tool} on ${ev.path}.` });
             } else if (ev.type === 'final') {
               statusEl.innerText = `Completed in ${ev.step || 1} step(s).`;
               answerCard.classList.remove('hidden');
@@ -3892,6 +4061,8 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
               if (ev.modified_files && ev.modified_files.length) {
                 modifiedBadge.innerText = `Modified: ${ev.modified_files.join(', ')}`;
               }
+              codeAgentHistory.push({ role: 'user', content: prompt });
+              codeAgentHistory.push({ role: 'assistant', content: ev.answer || '' });
             } else if (ev.type === 'error') {
               statusEl.innerText = 'Error: ' + ev.message;
             }

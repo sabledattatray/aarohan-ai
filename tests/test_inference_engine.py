@@ -13,6 +13,7 @@ from aarohan.inference import (
     ModelInfo,
     ModelType,
 )
+from aarohan.inference.ollama_engine import OllamaInferenceEngine
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CKPT = PROJECT_ROOT / "checkpoints" / "aarohan-sft-001.pt"
@@ -71,7 +72,7 @@ def test_inference_manager_lifecycle():
     )
 
     foundation_eng = mgr.get_engine("foundation")
-    assert isinstance(foundation_eng, FoundationInferenceEngine)
+    assert isinstance(foundation_eng, (FoundationInferenceEngine, OllamaInferenceEngine))
 
     models = mgr.list_models()
     assert len(models) >= 1

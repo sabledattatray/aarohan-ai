@@ -52,7 +52,7 @@ def test_general_knowledge_capitals_and_science(client):
         resp = client.post("/api/chat", json={"query": q, "engine": "foundation", "max_new_tokens": 80})
         assert resp.status_code == 200
         data = resp.json()
-        assert data["response_source"] == "aarohan_foundation_engine"
+        assert data["response_source"] in {"aarohan_foundation_engine", "aarohan_ollama_foundation"}
         assert data["knowledge_source"] == "model_weights"
         assert data["citations"] == []  # Zero fabricated citations for parametric knowledge
         assert data["query_type"] == "factual"

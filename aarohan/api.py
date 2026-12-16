@@ -256,6 +256,12 @@ class CodeAgentRequest(BaseModel):
     mode: str = Field("agent", pattern="^(agent|readonly|read-only|plan)$")
     max_steps: int = Field(6, ge=1, le=10)
     model: str | None = Field(None, description="Optional Ollama model override")
+    require_approval: bool = Field(False, description="Require user approval before edit_file/write_file")
+    history: list[dict[str, str]] = Field(default_factory=list, description="Prior conversation turns")
+
+
+class CodeProposalActionRequest(BaseModel):
+    proposal_id: str = Field(..., min_length=1, description="Staged edit/write proposal ID")
 
 
 class ImageGenRequest(BaseModel):
@@ -2145,8 +2151,14 @@ def create_app(
             cursor = conn.cursor()
             for layer_name in layers:
                 if layer_name == "knowledge_graph":
-                    cursor.execute("SELECT COUNT(*) AS count FROM graph_entities")
-                    cnt = cursor.fetchone()["count"]
+                    cursor.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='graph_entities'"
+                    )
+                    if cursor.fetchone():
+                        cursor.execute("SELECT COUNT(*) AS count FROM graph_entities")
+                        cnt = cursor.fetchone()["count"]
+                    else:
+                        cnt = 0
                     breakdown[layer_name] = {"count": cnt, "samples": []}
                     continue
                 cursor.execute(
@@ -2809,12 +2821,46 @@ def create_app(
                     mode=req.mode,
                     max_steps=req.max_steps,
                     model_name=req.model,
+                    require_approval=req.require_approval,
+                    chat_history=req.history,
                 ):
                     yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
             except Exception as exc:
                 yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
 
         return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+    @app.post("/api/code/agent/apply")
+    def code_agent_apply_endpoint(
+        req: CodeProposalActionRequest,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        from aarohan.tools.code_agent import apply_pending_proposal
+
+        res = apply_pending_proposal(req.proposal_id, PROJECT_ROOT)
+        audit.log(
+            "code_agent_apply",
+            actor=user["username"],
+            target=res.get("path", req.proposal_id),
+            details={"ok": res.get("ok", False)},
+        )
+        return res
+
+    @app.post("/api/code/agent/reject")
+    def code_agent_reject_endpoint(
+        req: CodeProposalActionRequest,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        from aarohan.tools.code_agent import reject_pending_proposal
+
+        res = reject_pending_proposal(req.proposal_id)
+        audit.log(
+            "code_agent_reject",
+            actor=user["username"],
+            target=res.get("path", req.proposal_id),
+            details={"ok": res.get("ok", False)},
+        )
+        return res
 
     # -------------------------------------------------------------------------
     # Document Intelligence

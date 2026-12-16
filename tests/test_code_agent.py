@@ -2,7 +2,12 @@
 
 from pathlib import Path
 
-from aarohan.tools.code_agent import WorkspaceToolbox, _parse_agent_action
+from aarohan.tools.code_agent import (
+    WorkspaceToolbox,
+    _parse_agent_action,
+    apply_pending_proposal,
+    reject_pending_proposal,
+)
 
 
 def test_toolbox_list_search_read_edit_write(tmp_path: Path) -> None:
@@ -77,3 +82,29 @@ def test_parse_agent_action_variants() -> None:
 
     plain = "Just a plain answer."
     assert _parse_agent_action(plain)["final_answer"] == "Just a plain answer."
+
+
+def test_stage_apply_and_reject_proposals(tmp_path: Path) -> None:
+    target_file = tmp_path / "calc.py"
+    target_file.write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+
+    tb = WorkspaceToolbox(tmp_path, read_only=False)
+
+    # Stage edit without modifying disk
+    staged = tb.stage_edit("calc.py", "return a + b", "return a + b + 0")
+    assert staged["ok"] is True
+    assert "return a + b + 0" not in target_file.read_text(encoding="utf-8")
+
+    # Apply proposal
+    applied = apply_pending_proposal(staged["proposal_id"], tmp_path)
+    assert applied["ok"] is True
+    assert "return a + b + 0" in target_file.read_text(encoding="utf-8")
+
+    # Stage write and reject
+    staged_write = tb.stage_write("new_mod.py", "VAL = 42\n")
+    assert staged_write["ok"] is True
+    assert not (tmp_path / "new_mod.py").exists()
+
+    rejected = reject_pending_proposal(staged_write["proposal_id"])
+    assert rejected["ok"] is True
+    assert not (tmp_path / "new_mod.py").exists()
