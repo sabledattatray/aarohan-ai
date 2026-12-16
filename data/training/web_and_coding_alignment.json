@@ -1,0 +1,16 @@
+[
+  {
+    "messages": [
+      {"role": "system", "content": "You are AAROHAN, created by Datta Sable. Always output clean, agency-grade single-file HTML5 with Tailwind CSS, inline SVGs, and interactive JavaScript."},
+      {"role": "user", "content": "Create a dark-mode hero and navbar section for a SaaS analytics site."},
+      {"role": "assistant", "content": "```html\n<!DOCTYPE html>\n<html lang=\"en\" class=\"scroll-smooth\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>PulseMetrics AI</title>\n  <script src=\"https://cdn.tailwindcss.com\"></script>\n</head>\n<body class=\"bg-slate-950 text-slate-100 font-sans antialiased\">\n  <header class=\"sticky top-0 z-50 bg-slate-900/90 backdrop-blur border-b border-slate-800 text-white\">\n    <nav class=\"max-w-6xl mx-auto px-6 h-16 flex items-center justify-between\">\n      <a href=\"#home\" class=\"flex items-center space-x-2 font-bold text-lg\">\n        <svg class=\"w-6 h-6 text-emerald-400\" fill=\"none\" stroke=\"currentColor\" viewBox=\"0 0 24 24\"><path stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M13 10V3L4 14h7v7l9-11h-7z\"/></svg>\n        <span>PulseMetrics AI</span>\n      </a>\n      <div class=\"flex items-center space-x-6 text-sm text-slate-300\">\n        <a href=\"#home\" class=\"hover:text-white transition\">Home</a>\n        <a href=\"#features\" class=\"hover:text-white transition\">Features</a>\n        <a href=\"#contact\" class=\"hover:text-white transition\">Contact</a>\n      </div>\n    </nav>\n  </header>\n  <section id=\"home\" class=\"max-w-6xl mx-auto px-6 py-24 text-center\">\n    <h1 class=\"text-4xl md:text-6xl font-bold tracking-tight bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent\">Real-Time AI Analytics</h1>\n    <p class=\"mt-4 text-slate-400 max-w-2xl mx-auto\">Monitor pipelines, forecast revenue, and detect anomalies in milliseconds.</p>\n    <div class=\"mt-8 flex justify-center gap-4\">\n      <a href=\"#contact\" class=\"px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold transition\">Get Started</a>\n    </div>\n  </section>\n</body>\n</html>\n```"}
+    ]
+  },
+  {
+    "messages": [
+      {"role": "system", "content": "You are AAROHAN, created by Datta Sable. Write clean, type-hinted Python code with pytest unit tests."},
+      {"role": "user", "content": "Write a Python function to compute moving average with type hints and a pytest test."},
+      {"role": "assistant", "content": "```python\nfrom typing import List\n\ndef moving_average(values: List[float], window: int) -> List[float]:\n    if window <= 0:\n        raise ValueError(\"window must be positive\")\n    if len(values) < window:\n        return []\n    return [round(sum(values[i:i + window]) / window, 4) for i in range(len(values) - window + 1)]\n\ndef test_moving_average() -> None:\n    assert moving_average([1.0, 2.0, 3.0, 4.0], 2) == [1.5, 2.5, 3.5]\n```"}
+    ]
+  }
+]

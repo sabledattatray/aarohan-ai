@@ -43,18 +43,21 @@ class InferenceManager:
             logger.info("Coder engine deferred until downloaded: %s", e)
             self._coder_engine = self._foundation_engine
 
-        # 3. High-Performance 7B Foundation Engine (Ollama / Qwen 2.5 7B ChatGPT Grade)
+        # 3. High-Performance 7B Foundation & Coder Engines (Ollama / RTX 2060 CUDA)
         try:
-            self._ollama_engine = OllamaInferenceEngine(model_name="qwen2.5:7b")
+            self._ollama_engine = OllamaInferenceEngine(model_name="aarohan:7b")
+            self._ollama_coder_engine = OllamaInferenceEngine(model_name="qwen2.5-coder:7b")
             self.register_engine("ollama", self._ollama_engine)
             self.register_engine("7b", self._ollama_engine)
             self.register_engine("chatgpt", self._ollama_engine)
+            self.register_engine("coder_ollama", self._ollama_coder_engine)
             # Make Ollama 7B the primary foundation and auto engine whenever active
             self.register_engine("foundation", self._ollama_engine)
             self.register_engine("auto", self._ollama_engine)
         except Exception as e:
             logger.info("Ollama engine setup deferred: %s", e)
             self._ollama_engine = None
+            self._ollama_coder_engine = None
 
         # 2. Custom checkpoint engine (if paths provided)
         if custom_checkpoint_path and custom_tokenizer_path:
