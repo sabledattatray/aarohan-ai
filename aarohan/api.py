@@ -1125,7 +1125,8 @@ def create_app(
                 "full-width Hero section with gradient CTA buttons, 3-column Services/Features grid with inline <svg> icons & hover cards, "
                 "About/Metrics section, styled interactive Contact form with JS validation & toast confirmation, and a clean Footer.\n"
                 "4. Use rich Tailwind styling (bg-slate-950/white, rounded-2xl, shadow-xl, tracking-tight, responsive md:grid-cols-3).\n"
-                "5. NEVER use relative <img src=\"...\"> paths like logo.png or icon.png (they 404 in sandbox). Always use inline <svg> icons or text/gradient badges so zero broken images appear."
+                "5. NEVER use relative <img src=\"...\"> paths like logo.png or icon.png (they 404 in sandbox). Always use inline <svg> icons or text/gradient badges so zero broken images appear.\n"
+                "6. NEVER use Tailwind @apply inside plain <style> tags (use utility classes directly on HTML elements), NEVER load unrequested external JS CDNs (use native CSS scroll-smooth), and ensure every element ID/class queried in <script> actually exists in the HTML."
             )
 
         is_resume_review = (
@@ -1619,7 +1620,8 @@ def create_app(
                 "full-width Hero section with gradient CTA buttons, 3-column Services/Features grid with inline <svg> icons & hover cards, "
                 "About/Metrics section, styled interactive Contact form with JS validation & toast confirmation, and a clean Footer.\n"
                 "4. Use rich Tailwind styling (bg-slate-950/white, rounded-2xl, shadow-xl, tracking-tight, responsive md:grid-cols-3).\n"
-                "5. NEVER use relative <img src=\"...\"> paths like logo.png or icon.png (they 404 in sandbox). Always use inline <svg> icons or text/gradient badges so zero broken images appear."
+                "5. NEVER use relative <img src=\"...\"> paths like logo.png or icon.png (they 404 in sandbox). Always use inline <svg> icons or text/gradient badges so zero broken images appear.\n"
+                "6. NEVER use Tailwind @apply inside plain <style> tags (use utility classes directly on HTML elements), NEVER load unrequested external JS CDNs (use native CSS scroll-smooth), and ensure every element ID/class queried in <script> actually exists in the HTML."
             )
 
         is_resume_review = (
