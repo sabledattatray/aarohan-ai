@@ -1127,9 +1127,6 @@ def create_app(
                 "4. Use rich Tailwind styling (bg-slate-950/white, rounded-2xl, shadow-xl, tracking-tight, responsive md:grid-cols-3).\n"
                 "5. NEVER use relative <img src=\"...\"> paths like logo.png or icon.png (they 404 in sandbox). Always use inline <svg> icons or text/gradient badges so zero broken images appear."
             )
-            effective_engine = "coder_ollama" if ("coder_ollama" in inference_manager._engines and inference_manager._engines["coder_ollama"].is_loaded()) else req.engine
-        else:
-            effective_engine = req.engine
 
         is_resume_review = (
             any(kw in processed_query.lower() for kw in ["professional summary", "technical skills", "selected technical projects", "professional experience", "curriculum vitae"])
@@ -1615,9 +1612,6 @@ def create_app(
                 "4. Use rich Tailwind styling (bg-slate-950/white, rounded-2xl, shadow-xl, tracking-tight, responsive md:grid-cols-3).\n"
                 "5. NEVER use relative <img src=\"...\"> paths like logo.png or icon.png (they 404 in sandbox). Always use inline <svg> icons or text/gradient badges so zero broken images appear."
             )
-            effective_engine = "coder_ollama" if ("coder_ollama" in inference_manager._engines and inference_manager._engines["coder_ollama"].is_loaded()) else req.engine
-        else:
-            effective_engine = req.engine
 
         is_resume_review = (
             any(kw in processed_query.lower() for kw in ["professional summary", "technical skills", "selected technical projects", "professional experience", "curriculum vitae"])
