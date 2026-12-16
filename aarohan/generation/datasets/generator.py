@@ -169,9 +169,16 @@ class DatasetGenerator:
         elif "countr" in topic or "geograph" in topic or "continent" in topic or "nation" in topic:
             data, columns_all = self._generate_country_data(rows)
             file_prefix = "countries_by_continent"
-        else:
+        elif any(k in topic for k in ("ecom", "order", "retail", "shop", "sku")):
             data, columns_all = self._generate_ecommerce_data(rows)
             file_prefix = "ecommerce_orders"
+        else:
+            ai_res = self._generate_ai_custom_data(topic, rows)
+            if ai_res is not None:
+                data, columns_all, file_prefix = ai_res
+            else:
+                data, columns_all = self._generate_ecommerce_data(rows)
+                file_prefix = "ecommerce_orders"
 
         # Apply specific column constraints if requested
         requested_cols = req.columns if req and req.columns is not None else columns
@@ -555,3 +562,76 @@ class DatasetGenerator:
                 escaped = [str(row[c]).replace("'", "''") for c in columns]
                 vals = [f"'{v}'" for v in escaped]
                 f.write(f"INSERT INTO {table_name} ({', '.join(columns)}) VALUES ({', '.join(vals)});\n")
+
+    def _generate_ai_custom_data(
+        self, topic: str, rows: int
+    ) -> tuple[list[dict[str, Any]], list[str], str] | None:
+        """Use local Ollama AI to design a custom dataset schema for any arbitrary topic."""
+        try:
+            from aarohan.inference.ollama_engine import OllamaInferenceEngine
+
+            eng = OllamaInferenceEngine()
+            if not eng.is_loaded():
+                return None
+
+            prompt = (
+                f'Design a realistic tabular dataset schema for the topic: "{topic}".\n'
+                "Return ONLY a single valid JSON object with:\n"
+                '- "table_prefix": short lowercase snake_case name (e.g. "hospital_patients")\n'
+                '- "columns": list of 6 to 8 column specs, each with:\n'
+                '  - "name": Column_Name_TitleCase\n'
+                '  - "type": one of "id", "name", "date", "int", "float", "choice"\n'
+                '  - if type == "int" or "float": include "min" and "max"\n'
+                '  - if type == "choice": include "values" (list of 3-6 realistic string options)\n'
+                '  - if type == "id": include "prefix" (e.g. "REC-")'
+            )
+            res = eng.generate(prompt, max_new_tokens=900, temperature=0.3)
+            raw = (res.text or "").strip()
+            s, e = raw.find("{"), raw.rfind("}")
+            if s == -1 or e <= s:
+                return None
+            spec = json.loads(raw[s : e + 1])
+            cols_spec = spec.get("columns")
+            if not isinstance(cols_spec, list) or len(cols_spec) < 2:
+                return None
+
+            prefix = "".join(c if c.isalnum() or c == "_" else "_" for c in str(spec.get("table_prefix", "custom_dataset")).lower()).strip("_") or "custom_dataset"
+            col_names = [str(c.get("name", f"Col_{i}")).replace(" ", "_") for i, c in enumerate(cols_spec) if isinstance(c, dict)]
+            if not col_names:
+                return None
+
+            sample_names = [
+                "Aarav Sharma", "Priya Patel", "Rohan Deshmukh", "Ananya Iyer",
+                "Vikram Nair", "Sneha Kulkarni", "Arjun Mehta", "Kavita Joshi",
+            ]
+            data: list[dict[str, Any]] = []
+            for idx in range(rows):
+                row: dict[str, Any] = {}
+                for c_spec, col_name in zip(cols_spec, col_names):
+                    ctype = str(c_spec.get("type", "choice")).lower()
+                    if ctype == "id":
+                        id_pref = str(c_spec.get("prefix", "ID-"))
+                        row[col_name] = f"{id_pref}{1001 + idx}"
+                    elif ctype == "name":
+                        row[col_name] = random.choice(sample_names)
+                    elif ctype == "date":
+                        d = datetime.now() - timedelta(days=random.randint(0, 365))
+                        row[col_name] = d.strftime("%Y-%m-%d")
+                    elif ctype == "int":
+                        lo = int(c_spec.get("min", 1))
+                        hi = max(lo + 1, int(c_spec.get("max", 100)))
+                        row[col_name] = random.randint(lo, hi)
+                    elif ctype == "float":
+                        lo = float(c_spec.get("min", 1.0))
+                        hi = max(lo + 1.0, float(c_spec.get("max", 1000.0)))
+                        row[col_name] = round(random.uniform(lo, hi), 2)
+                    else:
+                        vals = c_spec.get("values")
+                        if isinstance(vals, list) and vals:
+                            row[col_name] = random.choice([str(v) for v in vals])
+                        else:
+                            row[col_name] = f"Option_{random.randint(1, 5)}"
+                data.append(row)
+            return data, col_names, prefix[:32]
+        except Exception:
+            return None

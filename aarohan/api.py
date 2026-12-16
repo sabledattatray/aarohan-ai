@@ -288,6 +288,11 @@ class ImageEnhanceRequest(BaseModel):
     aspect_ratio: str | None = None
 
 
+class VisionAnalyzeRequest(BaseModel):
+    image_base64: str = Field(..., min_length=10, description="Base64-encoded image (with or without data URL prefix)")
+    prompt: str = Field("Describe this image in detail and extract any visible text or insights.")
+
+
 class DocumentExtractRequest(BaseModel):
     file_path: str = Field(...)
 
@@ -1142,6 +1147,35 @@ def create_app(
             {"role": "user", "content": processed_query},
         ]
 
+        def _synthesize_with_ai(
+            user_q: str,
+            tool_label: str,
+            raw_tool_md: str,
+            engine_name: str,
+            sys_prompt: str,
+        ) -> tuple[str, bool, int, str]:
+            """Let the local Ollama AI model synthesize live tool outputs into a natural answer."""
+            try:
+                if inference_manager.ollama_engine.is_loaded():
+                    synth_prompt = (
+                        f"User Question: {user_q}\n\n"
+                        f"[LIVE {tool_label} DATA]\n{raw_tool_md}\n\n"
+                        "Instructions: Answer the user's question using ONLY the verified live data above. "
+                        "Preserve all clickable markdown links [title](url) and exact numbers/tables."
+                    )
+                    gen = inference_manager.generate(
+                        prompt=synth_prompt,
+                        engine_name="ollama" if engine_name in ("foundation", "ollama", "7b", "3b") else engine_name,
+                        system_prompt=sys_prompt,
+                        max_new_tokens=1536,
+                        temperature=0.3,
+                    )
+                    if gen.text and gen.text.strip():
+                        return gen.text.strip(), True, gen.generated_tokens, gen.model_id
+            except Exception as synth_err:
+                logger.warning("AI synthesis fallback triggered for %s: %s", tool_label, synth_err)
+            return raw_tool_md, False, 0, f"aarohan_{tool_label.lower()}"
+
         # 1. Deterministic Rule Intent (Teaching/Learning new business rules)
         learn_extract = learning_engine.extract_learning_intent(processed_query)
 
@@ -1260,9 +1294,12 @@ def create_app(
             # the auth-token display name may be a role label (e.g. "AI Researcher").
             search_terms = web_search_engine.extract_search_terms(processed_query, user_name="Datta Sable")
             search_results = web_search_engine.search(search_terms, max_results=5)
-            response_text = web_search_engine.format_search_response(processed_query, search_terms, search_results)
+            raw_search_md = web_search_engine.format_search_response(processed_query, search_terms, search_results)
+            response_text, model_invoked, generated_tokens, checkpoint_name = _synthesize_with_ai(
+                processed_query, "WEB_SEARCH", raw_search_md, req.engine, system_content
+            )
             response_source = "aarohan_web_search"
-            model_invoked = False
+            warning_msg = None
             generated_tokens = 0
             checkpoint_name = "aarohan_web_search"
             warning_msg = None if search_results else "No results returned from live web search — verify network connectivity"
@@ -1300,11 +1337,34 @@ def create_app(
             checkpoint_name = "aarohan_geography_grounding"
             warning_msg = None
         elif is_currency_exchange_query(processed_query) and (curr_resp := format_currency_response(processed_query)):
-            response_text = curr_resp
+            if inference_manager.ollama_engine.is_loaded():
+                try:
+                    gen = inference_manager.generate(
+                        prompt=(
+                            f"User Question: {processed_query}\n\n"
+                            f"[LIVE FOREX DATA]\n{curr_resp}\n\n"
+                            "Present the live exchange rate and conversion matrix clearly using ONLY the verified numbers above."
+                        ),
+                        engine_name="ollama",
+                        system_prompt=system_content,
+                        max_new_tokens=1024,
+                        temperature=0.2,
+                    )
+                    response_text = gen.text.strip() or curr_resp
+                    model_invoked = True
+                    generated_tokens = gen.generated_tokens
+                    checkpoint_name = gen.model_id
+                except Exception:
+                    response_text = curr_resp
+                    model_invoked = False
+                    generated_tokens = 0
+                    checkpoint_name = "aarohan_live_forex"
+            else:
+                response_text = curr_resp
+                model_invoked = False
+                generated_tokens = 0
+                checkpoint_name = "aarohan_live_forex"
             response_source = "aarohan_forex_engine"
-            model_invoked = False
-            generated_tokens = 0
-            checkpoint_name = "aarohan_live_forex"
             warning_msg = None
         elif auto_dataset_link and any(kw in processed_query.lower() for kw in ["in excel", "export", "download", "dataset", "spreadsheet", "give this data"]):
             response_text = auto_dataset_link
@@ -1711,6 +1771,23 @@ def create_app(
             search_terms = web_search_engine.extract_search_terms(processed_query, user_name="Datta Sable")
             search_results = web_search_engine.search(search_terms, max_results=5)
             search_text = web_search_engine.format_search_response(processed_query, search_terms, search_results)
+            if inference_manager.ollama_engine.is_loaded():
+                try:
+                    gen = inference_manager.generate(
+                        prompt=(
+                            f"User Question: {processed_query}\n\n"
+                            f"[LIVE WEB_SEARCH DATA]\n{search_text}\n\n"
+                            "Synthesize a clear, accurate answer using ONLY the verified sources above. Keep all clickable markdown links."
+                        ),
+                        engine_name="ollama",
+                        system_prompt=system_content,
+                        max_new_tokens=1536,
+                        temperature=0.3,
+                    )
+                    if gen.text and gen.text.strip():
+                        search_text = gen.text.strip()
+                except Exception:
+                    pass
             return StreamingResponse(_stream_static_response(search_text, "aarohan_web_search", "aarohan_web_search", "WEB_SEARCH"), media_type="text/event-stream")
 
         if is_country_group_query(processed_query):
@@ -1725,6 +1802,23 @@ def create_app(
             return StreamingResponse(_stream_static_response(auto_dataset_link, "aarohan_dataset_generator", "aarohan_dataset_engine", "DATASET_GENERATION"), media_type="text/event-stream")
 
         if is_currency_exchange_query(processed_query) and (curr_resp := format_currency_response(processed_query)):
+            if inference_manager.ollama_engine.is_loaded():
+                try:
+                    gen = inference_manager.generate(
+                        prompt=(
+                            f"User Question: {processed_query}\n\n"
+                            f"[LIVE FOREX DATA]\n{curr_resp}\n\n"
+                            "Present the live exchange rate and conversion matrix clearly using ONLY the verified numbers above."
+                        ),
+                        engine_name="ollama",
+                        system_prompt=system_content,
+                        max_new_tokens=1024,
+                        temperature=0.2,
+                    )
+                    if gen.text and gen.text.strip():
+                        curr_resp = gen.text.strip()
+                except Exception:
+                    pass
             return StreamingResponse(_stream_static_response(curr_resp, "aarohan_live_forex", "aarohan_forex_engine", "CURRENCY_EXCHANGE"), media_type="text/event-stream")
 
         if identity_reply:
@@ -2673,6 +2767,25 @@ def create_app(
         if not img:
             raise HTTPException(status_code=404, detail="Image not found in library")
         return img
+
+    @app.post("/api/vision/analyze")
+    def vision_analyze_endpoint(
+        req: VisionAnalyzeRequest,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        b64 = req.image_base64.strip()
+        if "," in b64 and b64.startswith("data:"):
+            b64 = b64.split(",", 1)[1]
+        if not inference_manager.ollama_engine.is_loaded():
+            raise HTTPException(status_code=503, detail="Ollama server is not running.")
+        res = inference_manager.ollama_engine.generate_vision(req.prompt, b64)
+        audit.log("vision_analyze", actor=user["username"], target="vision_ai", details={"model": res.model_id})
+        return {
+            "analysis": res.text,
+            "model": res.model_id,
+            "latency_ms": res.latency_ms,
+            "tokens": res.generated_tokens,
+        }
 
     @app.delete("/api/images/library/{image_id}")
     def image_library_delete_endpoint(image_id: str) -> dict[str, Any]:

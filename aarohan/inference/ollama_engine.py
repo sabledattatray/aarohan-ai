@@ -25,7 +25,7 @@ from aarohan.inference.base import (
 logger = logging.getLogger(__name__)
 
 DEFAULT_OLLAMA_HOST = "http://127.0.0.1:11434"
-DEFAULT_OLLAMA_MODEL = "qwen2.5:7b"
+DEFAULT_OLLAMA_MODEL = "aarohan:7b"
 
 
 class OllamaInferenceEngine(BaseInferenceEngine):
@@ -91,7 +91,7 @@ class OllamaInferenceEngine(BaseInferenceEngine):
         for m in installed:
             if self.model_name in m:
                 return m
-        for pref in ["qwen2.5:7b", "qwen2.5-coder:7b", "qwen2.5:3b", "qwen2.5-coder:3b", "llama3.1"]:
+        for pref in ["aarohan:7b", "qwen2.5:7b", "qwen2.5-coder:7b", "qwen2.5:3b", "qwen2.5-coder:3b", "llama3.1"]:
             for m in installed:
                 if pref in m:
                     return m
@@ -257,3 +257,52 @@ class OllamaInferenceEngine(BaseInferenceEngine):
             ModelCapability.REASONING,
             ModelCapability.INSTRUCTION_FOLLOWING,
         ]
+
+    def generate_vision(
+        self,
+        prompt: str,
+        image_b64: str,
+        *,
+        vision_model: str = "qwen2.5vl:3b",
+        max_new_tokens: int = 1024,
+        temperature: float = 0.2,
+    ) -> GenerationResult:
+        """Analyze an image locally using an Ollama vision model (e.g. qwen2.5vl:3b)."""
+        start_time = time.perf_counter()
+        installed = self.list_installed_models()
+        chosen = vision_model
+        for cand in [vision_model, "qwen2.5vl:3b", "llama3.2-vision", "moondream"]:
+            match = next((m for m in installed if cand in m), None)
+            if match:
+                chosen = match
+                break
+
+        payload = {
+            "model": chosen,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": prompt or "Describe this image in detail.",
+                    "images": [image_b64],
+                }
+            ],
+            "stream": False,
+            "options": {"temperature": float(temperature), "num_predict": int(max_new_tokens)},
+        }
+        req = urllib.request.Request(
+            f"{self.host}/api/chat",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        text = data.get("message", {}).get("content", "")
+        eval_count = int(data.get("eval_count", len(text.split())))
+        elapsed_ms = (time.perf_counter() - start_time) * 1000
+        return GenerationResult(
+            text=text.strip(),
+            model_id=f"ollama/{chosen}",
+            generated_tokens=eval_count,
+            latency_ms=round(elapsed_ms, 2),
+        )

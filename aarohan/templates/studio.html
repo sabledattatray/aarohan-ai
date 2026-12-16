@@ -1939,6 +1939,27 @@
         </div>
         <div id="image-gallery-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
       </div>
+
+      <!-- Local Vision AI (Image Understanding) -->
+      <div class="p-4 rounded-2xl bg-[#171717] border border-[#262626] space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-[#8e8e8e] flex items-center space-x-1.5">
+            <span>👁️</span> <span>Local Vision AI (Image Understanding · qwen2.5vl:3b)</span>
+          </h3>
+          <span id="vision-model-badge" class="text-[11px] font-mono text-emerald-400">Local GPU</span>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-3">
+          <input type="file" id="vision-file-input" accept="image/*"
+            class="text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium file:bg-[#262626] file:text-white hover:file:bg-[#333333]">
+          <input type="text" id="vision-prompt-input" value="Describe this image in detail and extract any visible text or insights."
+            class="flex-1 bg-[#212121] border border-[#303030] rounded-xl px-3 py-1.5 text-xs text-white outline-none">
+          <button type="button" id="vision-analyze-btn" onclick="analyzeImageWithVisionAI()"
+            class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition">
+            Analyze Image
+          </button>
+        </div>
+        <div id="vision-result-box" class="hidden p-3 rounded-xl bg-[#121212] border border-[#2a2a2a] text-xs text-slate-200 markdown-body"></div>
+      </div>
     </div>
 
     <!-- ========================================================================= -->
@@ -4179,6 +4200,49 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
       } finally {
         btn.disabled = false;
         btn.innerHTML = '<span>▶</span> <span>Run Code Agent</span>';
+      }
+    }
+
+    async function analyzeImageWithVisionAI() {
+      const fileInput = document.getElementById('vision-file-input');
+      const promptInput = document.getElementById('vision-prompt-input');
+      const btn = document.getElementById('vision-analyze-btn');
+      const resultBox = document.getElementById('vision-result-box');
+      const badge = document.getElementById('vision-model-badge');
+      if (!fileInput || !fileInput.files || !fileInput.files[0]) {
+        alert('Please select an image file first.');
+        return;
+      }
+      const file = fileInput.files[0];
+      btn.disabled = true;
+      btn.innerText = 'Analyzing...';
+      resultBox.classList.remove('hidden');
+      resultBox.innerText = 'Running local Vision AI...';
+      try {
+        const b64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        const res = await fetch('/api/vision/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image_base64: b64, prompt: (promptInput ? promptInput.value : '') || 'Describe this image.' })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        if (badge) badge.innerText = `${data.model} · ${data.latency_ms} ms`;
+        if (typeof renderMarkdownWithMath === 'function') {
+          renderMarkdownWithMath(resultBox, data.analysis || '');
+        } else {
+          resultBox.innerText = data.analysis || '';
+        }
+      } catch (e) {
+        resultBox.innerText = 'Vision AI error: ' + e.message;
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Analyze Image';
       }
     }
 
