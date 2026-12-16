@@ -1121,10 +1121,11 @@ def create_app(
                 "MANDATORY RULES:\n"
                 "1. Always include <script src=\"https://cdn.tailwindcss.com\"></script> and Google Fonts (Inter) in <head>.\n"
                 "2. NEVER output bare/unstyled HTML (no plain <ul><li> navs or raw unstyled <input> fields).\n"
-                "3. Include: sticky glassmorphic navbar with working #anchor links (Home, About, Services, Contact), "
-                "full-width Hero section with gradient CTA buttons, 3-column Services/Features grid with SVG icons & hover cards, "
+                "3. Include: sticky glassmorphic navbar (with dark high-contrast bg-slate-900/90 backdrop-blur border-b border-slate-800 text-white—NEVER white text on a light navbar) with working #anchor links (Home, About, Services, Contact), "
+                "full-width Hero section with gradient CTA buttons, 3-column Services/Features grid with inline <svg> icons & hover cards, "
                 "About/Metrics section, styled interactive Contact form with JS validation & toast confirmation, and a clean Footer.\n"
-                "4. Use rich Tailwind styling (bg-slate-950/white, rounded-2xl, shadow-xl, tracking-tight, responsive md:grid-cols-3)."
+                "4. Use rich Tailwind styling (bg-slate-950/white, rounded-2xl, shadow-xl, tracking-tight, responsive md:grid-cols-3).\n"
+                "5. NEVER use relative <img src=\"...\"> paths like logo.png or icon.png (they 404 in sandbox). Always use inline <svg> icons or text/gradient badges so zero broken images appear."
             )
 
         is_resume_review = (
@@ -1605,10 +1606,11 @@ def create_app(
                 "MANDATORY RULES:\n"
                 "1. Always include <script src=\"https://cdn.tailwindcss.com\"></script> and Google Fonts (Inter) in <head>.\n"
                 "2. NEVER output bare/unstyled HTML (no plain <ul><li> navs or raw unstyled <input> fields).\n"
-                "3. Include: sticky glassmorphic navbar with working #anchor links (Home, About, Services, Contact), "
-                "full-width Hero section with gradient CTA buttons, 3-column Services/Features grid with SVG icons & hover cards, "
+                "3. Include: sticky glassmorphic navbar (with dark high-contrast bg-slate-900/90 backdrop-blur border-b border-slate-800 text-white—NEVER white text on a light navbar) with working #anchor links (Home, About, Services, Contact), "
+                "full-width Hero section with gradient CTA buttons, 3-column Services/Features grid with inline <svg> icons & hover cards, "
                 "About/Metrics section, styled interactive Contact form with JS validation & toast confirmation, and a clean Footer.\n"
-                "4. Use rich Tailwind styling (bg-slate-950/white, rounded-2xl, shadow-xl, tracking-tight, responsive md:grid-cols-3)."
+                "4. Use rich Tailwind styling (bg-slate-950/white, rounded-2xl, shadow-xl, tracking-tight, responsive md:grid-cols-3).\n"
+                "5. NEVER use relative <img src=\"...\"> paths like logo.png or icon.png (they 404 in sandbox). Always use inline <svg> icons or text/gradient badges so zero broken images appear."
             )
 
         is_resume_review = (
