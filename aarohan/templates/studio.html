@@ -819,8 +819,9 @@
       color: #ffffff !important;
     }
 
-    /* Explicit Interactive Hyperlinks in Chat */
+    /* Explicit Interactive Hyperlinks in Chat & Code Agent */
     #chat-messages a,
+    #code-agent-answer a,
     .chat-message a,
     .prose a {
       color: #60A5FA !important;
@@ -831,20 +832,117 @@
       transition: color 0.15s ease-in-out !important;
     }
     #chat-messages a:hover,
+    #code-agent-answer a:hover,
     .chat-message a:hover,
     .prose a:hover {
       color: #93C5FD !important;
       text-decoration-color: #93C5FD !important;
     }
     html.light #chat-messages a,
+    html.light #code-agent-answer a,
     html.light .chat-message a,
     html.light .prose a {
       color: #2563EB !important;
     }
     html.light #chat-messages a:hover,
+    html.light #code-agent-answer a:hover,
     html.light .chat-message a:hover,
     html.light .prose a:hover {
       color: #1D4ED8 !important;
+    }
+
+    /* ========================================================================= */
+    /* ULTRA-PREMIUM VISUAL POLISH (Scrollbars, Motion, Glass & Surface Depth)  */
+    /* ========================================================================= */
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+    }
+    *::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    *::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    *::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 9999px;
+    }
+    *::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+    html.light * {
+      scrollbar-color: rgba(0, 0, 0, 0.16) transparent;
+    }
+    html.light *::-webkit-scrollbar-thumb {
+      background: rgba(0, 0, 0, 0.16);
+    }
+    html.light *::-webkit-scrollbar-thumb:hover {
+      background: rgba(0, 0, 0, 0.28);
+    }
+
+    @keyframes aarohanFadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .workspace-pane:not(.hidden),
+    #code-agent-trace > div,
+    #code-agent-answer-card:not(.hidden),
+    #chat-messages > div {
+      animation: aarohanFadeUp 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .nav-item-active {
+      background: linear-gradient(90deg, rgba(16, 163, 127, 0.14) 0%, rgba(129, 140, 248, 0.08) 100%) !important;
+      box-shadow: inset 2.5px 0 0 #10A37F;
+      border-radius: 0.625rem;
+    }
+    html.light .nav-item-active {
+      background: linear-gradient(90deg, rgba(16, 163, 127, 0.12) 0%, rgba(99, 102, 241, 0.06) 100%) !important;
+      color: #0D0D0D !important;
+    }
+
+    /* Glassmorphic Header & Composer Elevation */
+    header {
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .markdown-body pre {
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 0.875rem;
+      box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
+    }
+    html.light .markdown-body pre {
+      border-color: #E4E4E7;
+      box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.12);
+    }
+
+    /* Code Agent Light Theme Harmony */
+    html.light #code-panel-agent .bg-\[\#121212\],
+    html.light #code-panel-sandbox .bg-\[\#121212\],
+    html.light #code-agent-trace .bg-\[\#141414\],
+    html.light #code-agent-trace .bg-\[\#1b1b1b\] {
+      background-color: #F4F4F5 !important;
+      color: #18181B !important;
+      border-color: #E4E4E7 !important;
+    }
+    html.light #code-agent-file-ac {
+      background-color: #FFFFFF !important;
+      border-color: #E4E4E7 !important;
+    }
+    html.light #code-agent-file-ac button {
+      color: #18181B !important;
+    }
+    html.light #code-agent-file-ac button:hover {
+      background-color: #F4F4F5 !important;
     }
   </style>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
