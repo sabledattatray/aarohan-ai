@@ -1993,19 +1993,77 @@
     </div>
 
     <!-- ========================================================================= -->
-    <!-- WORKSPACE 7: CODE ASSISTANT                                               -->
+    <!-- WORKSPACE 7: CODE ASSISTANT (LOCAL CLAUDE CODE + SANDBOX)                -->
     <!-- ========================================================================= -->
     <div id="workspace-code"
-      class="workspace-pane hidden flex-1 overflow-y-auto p-6 max-w-5xl mx-auto w-full space-y-6">
-      <div class="space-y-1">
-        <h2 class="text-xl font-bold text-white flex items-center space-x-2">
-          <span>💻</span> <span>Code Assistant & Execution Sandbox</span>
-        </h2>
-        <p class="text-xs text-[#8e8e8e]">Safe, isolated code generation and subprocess execution with memory/timeout
-          boundaries.</p>
+      class="workspace-pane hidden flex-1 overflow-y-auto p-6 max-w-5xl mx-auto w-full space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-1">
+          <h2 class="text-xl font-bold text-white flex items-center space-x-2">
+            <span>💻</span> <span>Code Assistant</span>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-medium">Local · Free (Ollama)</span>
+          </h2>
+          <p class="text-xs text-[#8e8e8e]">Autonomous workspace coding agent (read, search, edit, diff &amp; test) plus isolated Python sandbox.</p>
+        </div>
+
+        <div class="flex items-center bg-[#171717] border border-[#262626] rounded-xl p-1 text-xs">
+          <button type="button" id="code-tab-agent-btn" onclick="switchCodeTab('agent')"
+            class="px-3 py-1.5 rounded-lg bg-[#262626] text-white font-medium transition">🤖 Code Agent</button>
+          <button type="button" id="code-tab-sandbox-btn" onclick="switchCodeTab('sandbox')"
+            class="px-3 py-1.5 rounded-lg text-[#8e8e8e] hover:text-white font-medium transition">⚡ Python Sandbox</button>
+        </div>
       </div>
 
-      <div class="p-4 rounded-2xl bg-[#171717] border border-[#262626] space-y-3">
+      <!-- TAB 1: CLAUDE CODE-STYLE AGENTIC CODING -->
+      <div id="code-panel-agent" class="space-y-4">
+        <div class="p-4 rounded-2xl bg-[#171717] border border-[#262626] space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center space-x-2 text-xs">
+              <span class="text-[#8e8e8e]">Mode:</span>
+              <select id="code-agent-mode"
+                class="bg-[#121212] border border-[#303030] rounded-lg px-2.5 py-1 text-xs text-slate-200 outline-none">
+                <option value="agent">Agent (Read · Edit · Run)</option>
+                <option value="readonly">Read-Only (Inspect &amp; Plan)</option>
+              </select>
+              <span id="code-agent-model-badge"
+                class="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 font-mono text-[11px]">Ollama Local</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" onclick="setCodeAgentPrompt('Explore the project structure and explain how chat routing works in aarohan/api.py')"
+                class="px-2.5 py-1 rounded-lg bg-[#212121] hover:bg-[#2a2a2a] text-[11px] text-slate-300 border border-[#303030] transition">Explain routing</button>
+              <button type="button" onclick="setCodeAgentPrompt('Run pytest tests/test_code_verifier.py and summarize the results')"
+                class="px-2.5 py-1 rounded-lg bg-[#212121] hover:bg-[#2a2a2a] text-[11px] text-slate-300 border border-[#303030] transition">Run verifier tests</button>
+              <button type="button" onclick="setCodeAgentPrompt('Check git status and list all tools in aarohan/tools/')"
+                class="px-2.5 py-1 rounded-lg bg-[#212121] hover:bg-[#2a2a2a] text-[11px] text-slate-300 border border-[#303030] transition">Inspect tools</button>
+            </div>
+          </div>
+
+          <textarea id="code-agent-prompt" rows="3"
+            placeholder="Ask Aarohan Code Agent to inspect files, search code, fix bugs, write tests, or run pytest..."
+            class="w-full bg-[#121212] border border-[#303030] rounded-xl p-3 text-xs text-slate-100 placeholder-[#71717A] outline-none focus:border-emerald-500/60 transition"></textarea>
+
+          <div class="flex items-center justify-between">
+            <span id="code-agent-status" class="text-[11px] text-[#8e8e8e]">Ready · Workspace confined to project root</span>
+            <button type="button" id="code-agent-run-btn" onclick="runCodeAgent()"
+              class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs transition flex items-center space-x-1.5">
+              <span>▶</span> <span>Run Code Agent</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="code-agent-trace" class="hidden space-y-2"></div>
+
+        <div id="code-agent-answer-card" class="hidden p-4 rounded-2xl bg-[#171717] border border-[#262626] space-y-2">
+          <div class="flex items-center justify-between text-xs text-[#8e8e8e] border-b border-[#262626] pb-2">
+            <span class="font-semibold text-emerald-400">Agent Summary</span>
+            <span id="code-agent-modified-badge" class="font-mono text-[11px] text-slate-400"></span>
+          </div>
+          <div id="code-agent-answer" class="markdown-body text-sm text-slate-200 leading-relaxed"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: PYTHON EXECUTION SANDBOX -->
+      <div id="code-panel-sandbox" class="hidden p-4 rounded-2xl bg-[#171717] border border-[#262626] space-y-3">
         <div class="flex items-center justify-between">
           <div class="flex items-center space-x-2">
             <span class="text-xs text-[#8e8e8e]">Language:</span>
@@ -3688,6 +3746,165 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
       }
     }
 
+    function switchCodeTab(tab) {
+      const agentPanel = document.getElementById('code-panel-agent');
+      const sandboxPanel = document.getElementById('code-panel-sandbox');
+      const agentBtn = document.getElementById('code-tab-agent-btn');
+      const sandboxBtn = document.getElementById('code-tab-sandbox-btn');
+      if (!agentPanel || !sandboxPanel) return;
+
+      if (tab === 'sandbox') {
+        agentPanel.classList.add('hidden');
+        sandboxPanel.classList.remove('hidden');
+        sandboxBtn.classList.add('bg-[#262626]', 'text-white');
+        sandboxBtn.classList.remove('text-[#8e8e8e]');
+        agentBtn.classList.remove('bg-[#262626]', 'text-white');
+        agentBtn.classList.add('text-[#8e8e8e]');
+      } else {
+        sandboxPanel.classList.add('hidden');
+        agentPanel.classList.remove('hidden');
+        agentBtn.classList.add('bg-[#262626]', 'text-white');
+        agentBtn.classList.remove('text-[#8e8e8e]');
+        sandboxBtn.classList.remove('bg-[#262626]', 'text-white');
+        sandboxBtn.classList.add('text-[#8e8e8e]');
+      }
+    }
+
+    function setCodeAgentPrompt(text) {
+      const input = document.getElementById('code-agent-prompt');
+      if (input) {
+        input.value = text;
+        input.focus();
+      }
+    }
+
+    function _escapeHtmlCodeAgent(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    async function runCodeAgent() {
+      const promptEl = document.getElementById('code-agent-prompt');
+      const modeEl = document.getElementById('code-agent-mode');
+      const btn = document.getElementById('code-agent-run-btn');
+      const statusEl = document.getElementById('code-agent-status');
+      const traceEl = document.getElementById('code-agent-trace');
+      const answerCard = document.getElementById('code-agent-answer-card');
+      const answerEl = document.getElementById('code-agent-answer');
+      const modifiedBadge = document.getElementById('code-agent-modified-badge');
+      const modelBadge = document.getElementById('code-agent-model-badge');
+
+      const prompt = (promptEl ? promptEl.value : '').trim();
+      if (!prompt) return;
+
+      btn.disabled = true;
+      btn.innerHTML = '<span>⏳</span> <span>Running...</span>';
+      traceEl.innerHTML = '';
+      traceEl.classList.remove('hidden');
+      answerCard.classList.add('hidden');
+      answerEl.innerHTML = '';
+      modifiedBadge.innerText = '';
+      statusEl.innerText = 'Starting local Ollama Code Agent...';
+
+      const toolIcons = {
+        list_files: '📂',
+        search_code: '🔍',
+        read_file: '📄',
+        edit_file: '✏️',
+        write_file: '📝',
+        run_command: '⚡'
+      };
+
+      try {
+        const res = await fetch('/api/code/agent/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: prompt,
+            mode: modeEl ? modeEl.value : 'agent',
+            max_steps: 6
+          })
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            let ev;
+            try { ev = JSON.parse(line.slice(6)); } catch { continue; }
+
+            if (ev.type === 'init') {
+              if (modelBadge) modelBadge.innerText = ev.model;
+              statusEl.innerText = `Running on ${ev.model} (${ev.mode} mode)...`;
+            } else if (ev.type === 'tool_call') {
+              const icon = toolIcons[ev.tool] || '🛠️';
+              statusEl.innerText = `Step ${ev.step}: ${ev.tool}...`;
+              const card = document.createElement('div');
+              card.id = `agent-step-${ev.step}`;
+              card.className = 'p-3 rounded-xl bg-[#141414] border border-[#262626] space-y-1.5 text-xs';
+              card.innerHTML = `
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-slate-200">${icon} <strong>${_escapeHtmlCodeAgent(ev.tool)}</strong> <span class="text-[#8e8e8e]">${_escapeHtmlCodeAgent(JSON.stringify(ev.args))}</span></span>
+                  <span class="text-[11px] text-amber-400">running</span>
+                </div>
+                ${ev.thought ? `<div class="text-[11px] text-[#8e8e8e] italic">${_escapeHtmlCodeAgent(ev.thought)}</div>` : ''}
+                <pre class="agent-step-out hidden mt-1 p-2 rounded-lg bg-black text-[11px] font-mono text-slate-300 overflow-x-auto max-h-48 whitespace-pre-wrap"></pre>
+              `;
+              traceEl.appendChild(card);
+            } else if (ev.type === 'tool_result') {
+              const card = document.getElementById(`agent-step-${ev.step}`);
+              if (card) {
+                const badge = card.querySelector('span.text-amber-400');
+                if (badge) {
+                  badge.className = ev.ok ? 'text-[11px] text-emerald-400' : 'text-[11px] text-rose-400';
+                  badge.innerText = ev.ok ? 'ok' : 'failed';
+                }
+                const pre = card.querySelector('.agent-step-out');
+                if (pre) {
+                  let preview = '';
+                  if (ev.result && ev.result.diff) preview = ev.result.diff;
+                  else if (ev.result && ev.result.stdout !== undefined) preview = (ev.result.stdout || ev.result.stderr || '').slice(0, 1500);
+                  else preview = JSON.stringify(ev.result, null, 2).slice(0, 1500);
+                  pre.textContent = preview;
+                  pre.classList.remove('hidden');
+                }
+              }
+            } else if (ev.type === 'final') {
+              statusEl.innerText = `Completed in ${ev.step || 1} step(s).`;
+              answerCard.classList.remove('hidden');
+              if (typeof renderMarkdownWithMath === 'function') {
+                renderMarkdownWithMath(answerEl, ev.answer || '');
+              } else {
+                answerEl.innerHTML = _escapeHtmlCodeAgent(ev.answer || '');
+              }
+              if (ev.modified_files && ev.modified_files.length) {
+                modifiedBadge.innerText = `Modified: ${ev.modified_files.join(', ')}`;
+              }
+            } else if (ev.type === 'error') {
+              statusEl.innerText = 'Error: ' + ev.message;
+            }
+          }
+        }
+      } catch (err) {
+        statusEl.innerText = 'Code Agent error: ' + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span>▶</span> <span>Run Code Agent</span>';
+      }
+    }
+
     // Code Sandbox Runner
     async function runCodeInSandbox() {
       const code = document.getElementById('sandbox-code-editor').value;
@@ -4354,6 +4571,15 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
     }
 
     function initGoogleAuth() {
+      const gBtnEl = document.getElementById('google-signin-btn-container');
+      const isLocalOrigin = ['localhost', '127.0.0.1', '0.0.0.0'].includes(window.location.hostname);
+      if (isLocalOrigin) {
+        // Production Google OAuth client ID is bound to dattasable.com; skip GSI on local origins
+        // to prevent Error 400: origin_mismatch and use local One-Click / OTP auth instead.
+        if (gBtnEl) gBtnEl.classList.add('hidden');
+        return;
+      }
+
       const clientId = '707439992057-j87plivvk29u7nq35l1j7sqdraoqhv5u.apps.googleusercontent.com';
       const tryInit = () => {
         if (window.google && window.google.accounts && window.google.accounts.id) {
@@ -4367,7 +4593,6 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
             });
 
             // Render Official Google Sign-In Button
-            const gBtnEl = document.getElementById('google-signin-btn-container');
             if (gBtnEl) {
               google.accounts.id.renderButton(gBtnEl, {
                 theme: 'outline',
@@ -4379,12 +4604,14 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
               });
             }
 
-            // Prompt Google One Tap popup
-            google.accounts.id.prompt((notification) => {
-              if (notification && notification.isNotDisplayed()) {
-                console.debug('One Tap not displayed:', notification.getNotDisplayedReason());
-              }
-            });
+            // Prompt Google One Tap popup only when not already signed in
+            if (!localStorage.getItem('aarohan_token')) {
+              google.accounts.id.prompt((notification) => {
+                if (notification && notification.isNotDisplayed()) {
+                  console.debug('One Tap not displayed:', notification.getNotDisplayedReason());
+                }
+              });
+            }
           } catch (e) {
             console.debug('Google One Tap init note:', e);
           }
@@ -4654,12 +4881,7 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
       <div class="space-y-4">
         <!-- 1. GOOGLE ONE TAP & SIGN IN -->
         <div class="space-y-2">
-          <div id="g_id_onload"
-               data-client_id="707439992057-j87plivvk29u7nq35l1j7sqdraoqhv5u.apps.googleusercontent.com"
-               data-callback="handleGoogleOneTapResponse"
-               data-auto_prompt="true">
-          </div>
-          <!-- Official Google Rendered Button -->
+          <!-- Official Google Rendered Button (shown on authorized production origins) -->
           <div id="google-signin-btn-container" class="w-full flex justify-center min-h-[44px]"></div>
           <!-- One-Click Instant Sign In -->
           <button type="button" id="google-signin-fallback-btn" onclick="handleGoogleSignInClick()" class="w-full py-2.5 px-4 rounded-xl border border-[#383838] bg-[#212121] hover:bg-[#2F2F2F] text-white text-sm font-medium transition flex items-center justify-center space-x-3 shadow-sm active:scale-[0.99]" title="Instant local sign-in as Datta Sable">

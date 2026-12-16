@@ -251,6 +251,13 @@ class CodeVerifyRequest(BaseModel):
     text: str = Field(..., min_length=1, description="Markdown text or code snippet to verify")
 
 
+class CodeAgentRequest(BaseModel):
+    prompt: str = Field(..., min_length=1, description="Coding task or question for the local Code Agent")
+    mode: str = Field("agent", pattern="^(agent|readonly|read-only|plan)$")
+    max_steps: int = Field(6, ge=1, le=10)
+    model: str | None = Field(None, description="Optional Ollama model override")
+
+
 class ImageGenRequest(BaseModel):
     prompt: str = Field(..., min_length=1)
     enhanced_prompt: str | None = None
@@ -2769,6 +2776,45 @@ def create_app(
             "blocks_count": len(blocks),
             "blocks": blocks,
         }
+
+    @app.get("/api/code/files")
+    def code_files_endpoint(
+        path: str = ".",
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        from aarohan.tools.code_agent import WorkspaceToolbox
+
+        toolbox = WorkspaceToolbox(PROJECT_ROOT, read_only=True)
+        return toolbox.list_files(path=path, max_results=120)
+
+    @app.post("/api/code/agent/stream")
+    def code_agent_stream_endpoint(
+        req: CodeAgentRequest,
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> StreamingResponse:
+        from aarohan.tools.code_agent import stream_code_agent
+
+        audit.log(
+            "code_agent_started",
+            actor=user["username"],
+            target="workspace",
+            details={"mode": req.mode, "max_steps": req.max_steps},
+        )
+
+        def event_generator():
+            try:
+                for event in stream_code_agent(
+                    req.prompt,
+                    PROJECT_ROOT,
+                    mode=req.mode,
+                    max_steps=req.max_steps,
+                    model_name=req.model,
+                ):
+                    yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+            except Exception as exc:
+                yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
+
+        return StreamingResponse(event_generator(), media_type="text/event-stream")
 
     # -------------------------------------------------------------------------
     # Document Intelligence
