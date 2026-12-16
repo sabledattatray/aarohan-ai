@@ -70,7 +70,7 @@ class MultiTaskDecomposer:
     def extract_math_expression(self, sub_query: str) -> Optional[str]:
         """Extracts arithmetic expression if sub-query is an arithmetic inquiry."""
         q = sub_query.strip()
-        m = re.search(
+        m = re.fullmatch(
             r"(?:what\s+is\s+|calculate\s+|evaluate\s+|compute\s+|solve\s+)?([0-9\.\(\)\s\+\-\*\/\^\%]+[0-9\.\)])(?:\s*\?)?",
             q,
             re.IGNORECASE,
