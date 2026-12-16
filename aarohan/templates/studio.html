@@ -3388,32 +3388,40 @@ print(f"3-Period SMA:      {sma.round(2).tolist()}")
           body: JSON.stringify({ domain: topic, rows: rows, fmt: fmt })
         });
         const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || `HTTP ${res.status}`);
+        }
+
+        const fmtLabel = (data.file_format || data.format || fmt || 'file').toUpperCase();
+        const sampleRows = data.sample_rows || data.preview_rows || [];
 
         const container = document.getElementById('dataset-results-container');
         container.classList.remove('hidden');
         document.getElementById('dataset-result-title').innerText = `Dataset Ready: ${data.filename}`;
-        document.getElementById('dataset-result-meta').innerText = `${data.row_count} rows · ${data.column_count} columns · ${data.file_format.toUpperCase()}`;
+        document.getElementById('dataset-result-meta').innerText = `${data.row_count} rows · ${data.column_count} columns · ${fmtLabel}`;
 
         const dlLink = document.getElementById('dataset-download-link');
         dlLink.href = `/api/datasets/download/${data.filename}`;
 
         const tbl = document.getElementById('dataset-preview-table');
-        if (data.sample_rows && data.sample_rows.length > 0) {
-          const headers = Object.keys(data.sample_rows[0]);
+        if (sampleRows.length > 0) {
+          const headers = Object.keys(sampleRows[0]);
           tbl.innerHTML = `
             <thead>
               <tr class="border-b border-[#383838]">
-                ${headers.map(h => `<th class="p-2 font-semibold text-white bg-[#212121]">${h}</th>`).join('')}
+                ${headers.map(h => `<th class="p-2 font-semibold text-white bg-[#212121]">${escapeHtml(h)}</th>`).join('')}
               </tr>
             </thead>
             <tbody>
-              ${data.sample_rows.map(r => `
+              ${sampleRows.map(r => `
                 <tr class="border-b border-[#262626] hover:bg-[#212121]">
                   ${headers.map(h => `<td class="p-2">${escapeHtml(String(r[h]))}</td>`).join('')}
                 </tr>
               `).join('')}
             </tbody>
           `;
+        } else {
+          tbl.innerHTML = '';
         }
       } catch (e) {
         alert('Error generating dataset: ' + e.message);
