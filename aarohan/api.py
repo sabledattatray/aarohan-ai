@@ -1114,6 +1114,18 @@ def create_app(
         system_content = req.system_prompt
         if fact_snippets:
             system_content += "\n[Verified Reference Context]: " + " ".join(fact_snippets)
+        if any(kw in processed_query.lower() for kw in ["website", "landing page", "web page", "webpage", "portfolio", "web app", "html page", "dashboard ui"]):
+            system_content += (
+                "\n\n[ULTRA-PREMIUM WEBSITE DESIGN DIRECTIVE]\n"
+                "You are building a modern, agency-grade single-file HTML5 website.\n"
+                "MANDATORY RULES:\n"
+                "1. Always include <script src=\"https://cdn.tailwindcss.com\"></script> and Google Fonts (Inter) in <head>.\n"
+                "2. NEVER output bare/unstyled HTML (no plain <ul><li> navs or raw unstyled <input> fields).\n"
+                "3. Include: sticky glassmorphic navbar with working #anchor links (Home, About, Services, Contact), "
+                "full-width Hero section with gradient CTA buttons, 3-column Services/Features grid with SVG icons & hover cards, "
+                "About/Metrics section, styled interactive Contact form with JS validation & toast confirmation, and a clean Footer.\n"
+                "4. Use rich Tailwind styling (bg-slate-950/white, rounded-2xl, shadow-xl, tracking-tight, responsive md:grid-cols-3)."
+            )
 
         is_resume_review = (
             any(kw in processed_query.lower() for kw in ["professional summary", "technical skills", "selected technical projects", "professional experience", "curriculum vitae"])
@@ -1586,6 +1598,18 @@ def create_app(
         system_content = req.system_prompt
         if fact_snippets:
             system_content += "\n[Verified Reference Context]: " + " ".join(fact_snippets)
+        if any(kw in processed_query.lower() for kw in ["website", "landing page", "web page", "webpage", "portfolio", "web app", "html page", "dashboard ui"]):
+            system_content += (
+                "\n\n[ULTRA-PREMIUM WEBSITE DESIGN DIRECTIVE]\n"
+                "You are building a modern, agency-grade single-file HTML5 website.\n"
+                "MANDATORY RULES:\n"
+                "1. Always include <script src=\"https://cdn.tailwindcss.com\"></script> and Google Fonts (Inter) in <head>.\n"
+                "2. NEVER output bare/unstyled HTML (no plain <ul><li> navs or raw unstyled <input> fields).\n"
+                "3. Include: sticky glassmorphic navbar with working #anchor links (Home, About, Services, Contact), "
+                "full-width Hero section with gradient CTA buttons, 3-column Services/Features grid with SVG icons & hover cards, "
+                "About/Metrics section, styled interactive Contact form with JS validation & toast confirmation, and a clean Footer.\n"
+                "4. Use rich Tailwind styling (bg-slate-950/white, rounded-2xl, shadow-xl, tracking-tight, responsive md:grid-cols-3)."
+            )
 
         is_resume_review = (
             any(kw in processed_query.lower() for kw in ["professional summary", "technical skills", "selected technical projects", "professional experience", "curriculum vitae"])
