@@ -1389,6 +1389,15 @@ def create_app(
         # Generate model response using selected engine via unified InferenceManager
         else:
             try:
+                effective_engine = (
+                    "coder_ollama"
+                    if (
+                        any(kw in processed_query.lower() for kw in ["website", "landing page", "web page", "webpage", "portfolio", "web app", "html page", "dashboard ui"])
+                        and "coder_ollama" in inference_manager._engines
+                        and inference_manager._engines["coder_ollama"].is_loaded()
+                    )
+                    else req.engine
+                )
                 gen_result = inference_manager.generate(
                     prompt=processed_query,
                     engine_name=effective_engine,
