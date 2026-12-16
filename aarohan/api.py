@@ -2815,6 +2815,70 @@ def create_app(
 
         def event_generator():
             try:
+                user_scope = user.get("username", "default_user")
+
+                # 1. Self-learning instruction detection inside Code Agent
+                learn_extract = learning_engine.extract_learning_intent(req.prompt)
+                if learn_extract.is_learning_instruction and learn_extract.extracted_rules:
+                    save_res = learning_engine.save_learned_rules_batch(
+                        learn_extract.namespace,
+                        learn_extract.extracted_rules,
+                        user_scope=user_scope,
+                    )
+                    saved_cnt = save_res.get("saved_count", len(save_res.get("saved", [])))
+                    store.add(
+                        content=f"Code Agent learned {saved_cnt} rule(s) in {learn_extract.namespace}: {req.prompt[:300]}",
+                        source="code_agent_learning",
+                        memory_type="learning",
+                        confidence=0.95,
+                        verification_status="verified",
+                        verified_by="learning_engine",
+                        user_scope=user_scope,
+                    )
+                    bullets = "\n".join(
+                        f"- **{r.rule_key}:** {r.rule_text}" for r in learn_extract.extracted_rules
+                    )
+                    init_ev = {
+                        "type": "init",
+                        "model": "aarohan_learning_engine",
+                        "mode": req.mode,
+                        "workspace": str(PROJECT_ROOT),
+                        "max_steps": 1,
+                    }
+                    learned_msg = (
+                        f"### 🧠 Saved {saved_cnt} Coding Rule(s) to Memory\n\n"
+                        f"{bullets}\n\n"
+                        "Future Code Agent runs will automatically apply these rules."
+                    )
+                    final_ev = {
+                        "type": "final",
+                        "step": 1,
+                        "answer": learned_msg,
+                        "modified_files": [],
+                    }
+                    yield f"data: {json.dumps(init_ev, ensure_ascii=False)}\n\n"
+                    yield f"data: {json.dumps(final_ev, ensure_ascii=False)}\n\n"
+                    return
+
+                # 2. Retrieve active learned rules + cognitive memories for prompt injection
+                ctx_blocks: list[str] = []
+                rules_res = learning_engine.retrieve_learned_rules(req.prompt, user_scope=user_scope)
+                active_rules = rules_res.get("rules", []) if isinstance(rules_res, dict) else []
+                if active_rules:
+                    formatted_rules = learning_engine.format_rules_for_context(active_rules[:8])
+                    if formatted_rules:
+                        ctx_blocks.append(formatted_rules)
+
+                mem_hits = store.search(req.prompt, limit=5, user_scope=user_scope)
+                if mem_hits:
+                    mem_lines = "\n".join(
+                        f"- [{m.get('memory_type', 'episodic')}] {m.get('content', '')[:220]}"
+                        for m in mem_hits
+                    )
+                    ctx_blocks.append(f"[COGNITIVE MEMORY]\n{mem_lines}")
+
+                memory_context = "\n\n".join(ctx_blocks)
+
                 for event in stream_code_agent(
                     req.prompt,
                     PROJECT_ROOT,
@@ -2823,7 +2887,19 @@ def create_app(
                     model_name=req.model,
                     require_approval=req.require_approval,
                     chat_history=req.history,
+                    memory_context=memory_context,
                 ):
+                    if event.get("type") == "final" and event.get("modified_files"):
+                        mod_list = ", ".join(event["modified_files"])
+                        store.add(
+                            content=f"Code Agent modified [{mod_list}] for task: {req.prompt[:200]}",
+                            source="code_agent",
+                            memory_type="procedural",
+                            confidence=0.9,
+                            verification_status="verified",
+                            verified_by="code_agent",
+                            user_scope=user_scope,
+                        )
                     yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
             except Exception as exc:
                 yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
@@ -2838,6 +2914,16 @@ def create_app(
         from aarohan.tools.code_agent import apply_pending_proposal
 
         res = apply_pending_proposal(req.proposal_id, PROJECT_ROOT)
+        if res.get("ok"):
+            store.add(
+                content=f"Approved Code Agent edit applied to {res.get('path', req.proposal_id)}.",
+                source="code_agent_approved_edit",
+                memory_type="procedural",
+                confidence=0.95,
+                verification_status="verified",
+                verified_by="human_approval",
+                user_scope=user.get("username", "default_user"),
+            )
         audit.log(
             "code_agent_apply",
             actor=user["username"],

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from aarohan.tools.code_agent import (
     WorkspaceToolbox,
+    _build_system_prompt,
     _parse_agent_action,
     apply_pending_proposal,
     reject_pending_proposal,
@@ -108,3 +109,11 @@ def test_stage_apply_and_reject_proposals(tmp_path: Path) -> None:
     rejected = reject_pending_proposal(staged_write["proposal_id"])
     assert rejected["ok"] is True
     assert not (tmp_path / "new_mod.py").exists()
+
+
+def test_build_system_prompt_injects_memory_context(tmp_path: Path) -> None:
+    ctx = "[ACTIVE LEARNED RULES]\n- Always add type hints\n\n[COGNITIVE MEMORY]\n- [procedural] Fixed auth bug"
+    prompt = _build_system_prompt(read_only=False, workspace_root=tmp_path, memory_context=ctx)
+    assert "[ACTIVE LEARNED RULES]" in prompt
+    assert "Always add type hints" in prompt
+    assert "[COGNITIVE MEMORY]" in prompt

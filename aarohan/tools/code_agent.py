@@ -326,12 +326,13 @@ class WorkspaceToolbox:
             return {"ok": False, "exit_code": -1, "error": str(e)}
 
 
-def _build_system_prompt(read_only: bool, workspace_root: Path) -> str:
+def _build_system_prompt(read_only: bool, workspace_root: Path, memory_context: str = "") -> str:
     mode_note = (
         "You are in READ-ONLY mode. Only use list_files, search_code, and read_file."
         if read_only
         else "You are in AGENT mode. You may inspect files, edit/write files, and run verification commands (e.g. pytest, ruff, git status)."
     )
+    extra_ctx = f"\n\n{memory_context.strip()}" if memory_context and memory_context.strip() else ""
     return (
         "You are Aarohan Code Agent — a local, autonomous software engineering agent (similar to Claude Code) "
         f"working inside workspace: {workspace_root}\n"
@@ -350,6 +351,7 @@ def _build_system_prompt(read_only: bool, workspace_root: Path) -> str:
         '- When you have enough verified facts or finished the task:\n'
         '  {"thought": "brief summary", "final_answer": "Clear markdown answer citing exact files, lines, and command outputs you observed."}\n'
         "Rules: Never guess file contents without reading them. Keep tool calls focused and concise."
+        f"{extra_ctx}"
     )
 
 
@@ -422,6 +424,7 @@ def stream_code_agent(
     model_name: Optional[str] = None,
     require_approval: bool = False,
     chat_history: Optional[List[Dict[str, str]]] = None,
+    memory_context: str = "",
 ) -> Iterator[Dict[str, Any]]:
     """Run an interactive Claude Code-style ReAct loop using local Ollama."""
     read_only = mode.lower() in {"readonly", "read-only", "plan"}
@@ -438,7 +441,11 @@ def stream_code_agent(
     chosen_model = _pick_coding_model(engine, model_name)
     engine.model_name = chosen_model
     toolbox = WorkspaceToolbox(workspace_root=workspace_root, read_only=read_only)
-    system_prompt = _build_system_prompt(read_only=read_only, workspace_root=workspace_root)
+    system_prompt = _build_system_prompt(
+        read_only=read_only,
+        workspace_root=workspace_root,
+        memory_context=memory_context,
+    )
 
     yield {
         "type": "init",
