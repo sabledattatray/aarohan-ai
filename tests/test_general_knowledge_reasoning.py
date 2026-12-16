@@ -56,7 +56,11 @@ def test_general_knowledge_capitals_and_science(client):
         assert data["knowledge_source"] == "model_weights"
         assert data["citations"] == []  # Zero fabricated citations for parametric knowledge
         assert data["query_type"] == "factual"
-        assert expected_token.lower() in data["response"].lower()
+        resp_lower = data["response"].lower()
+        if expected_token == "H₂O":
+            assert any(tok in resp_lower for tok in ("h₂o", "h2o", "h}_2\\text{o}", "h}_2o"))
+        else:
+            assert expected_token.lower() in resp_lower
         assert not data.get("blocked", False)
 
 
